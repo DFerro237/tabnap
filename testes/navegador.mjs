@@ -85,12 +85,18 @@ try {
   await achar(ehServico);
   const { targetId: alvoControle } = await cdp('Target.createTarget', { url: `chrome-extension://${id}/janela.html`, newWindow: true, background: true });
   const controle = await conectar(alvoControle);
-  await espera(800);
+  // Em computador ocupado, a janela demora a abrir.
+  const janelaPronta = async () => {
+    for (let i = 0; i < 60; i++, await espera(250)) if (await executar(controle, `Boolean(globalThis.chrome?.storage?.local) && document.getElementById('naoVistaSeg')?.value !== ''`).catch(() => false)) return;
+    throw new Error('a janela da extensão não abriu');
+  };
+  await janelaPronta();
   const js = (corpo) => executar(controle, `(async () => { ${corpo} })()`);
 
   await js(`await chrome.storage.local.set({ config: { naoVistaSeg: 5, vistaMin: 1, excluidos: ['localhost'] } })`);
   await cdp('Page.reload', {}, controle);
-  await espera(800);
+  await espera(300);
+  await janelaPronta();
   const janela = await js(`return (await chrome.tabs.query({})).find((t) => t.url === 'about:blank').windowId`);
   // O identificador da aba pode mudar quando ela dorme; por isso as abas são localizadas pela página.
   const criar = async (nome, extra = {}, host) => {
@@ -141,7 +147,7 @@ try {
   if (process.env.CAPTURAS) {
     for (const tema of ['light', 'dark']) {
       await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: tema }] }, controle);
-      await cdp('Emulation.setDeviceMetricsOverride', { width: 340, height: 530, deviceScaleFactor: 2, mobile: false }, controle);
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 340, height: 580, deviceScaleFactor: 2, mobile: false }, controle);
       const { data } = await cdp('Page.captureScreenshot', { format: 'png' }, controle);
       writeFileSync(join(process.env.CAPTURAS, `janela-${tema}.png`), Buffer.from(data, 'base64'));
     }
@@ -186,6 +192,12 @@ try {
   await cdp('Target.closeTarget', { targetId: outra });
   await espera(300);
   conferir('valor digitado é salvo mesmo fechando a janela', (await js(`return (await chrome.storage.local.get('config')).config.vistaMin`)) === 45);
+  await js(`await chrome.storage.local.set({ config: { excluidos: ['a.com', 'b.com', 'c.com'] } })`);
+  await cdp('Page.reload', {}, controle);
+  await espera(300);
+  await janelaPronta();
+  conferir('remover um site mantém o foco na lista', await js(`document.querySelector('details').open = true; document.querySelectorAll('#lista button')[1].click();
+    await new Promise((r) => setTimeout(r, 300)); return document.activeElement.getAttribute('aria-label')`) === 'Remover c.com');
   conferir('desligada, o botão de dormir agora fica desativado', await js(`document.getElementById('ligada').click(); await new Promise((r) => setTimeout(r, 300)); return document.getElementById('dormirOutras').disabled`));
   conferir('retomar vídeos vem desligada e sem acesso ao YouTube', await js(`return !document.getElementById('retomarVideos').checked && !(await chrome.permissions.getAll()).origins.length`));
   console.log(`info  divisão de tela informada pelo navegador: ${await js(`return 'splitViewId' in (await chrome.tabs.query({}))[0]`)}`);
@@ -196,7 +208,11 @@ try {
   servidor.closeAllConnections();
   servidor.close();
   await espera(1500);
-  rmSync(perfil, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  try {
+    rmSync(perfil, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch {
+    console.log(`info  pasta temporária não apagada: ${perfil}`);
+  }
 }
 console.log(`${resultados.filter(Boolean).length} de ${resultados.length} cenários ok`);
 process.exit(resultados.every(Boolean) ? 0 : 1);

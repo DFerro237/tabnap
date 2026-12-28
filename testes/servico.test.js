@@ -314,3 +314,112 @@ test('pessoa que chega na aba enquanto o ponto é anotado não a vê dormir', as
   await avancar(c, 2 * MIN);
   assert.ok(!c.n.descartadas.includes(2));
 });
+
+test('com a permissão, a aba do YouTube dorme com o ícone escurecido; as outras não são tocadas', async () => {
+  const c = await preparar((n) => { n.permitido = true; n.aba(1, { active: true }); n.aba(2, { url: 'https://www.youtube.com/' }); n.aba(3); });
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.escurecidas, [2]);
+  assert.match(c.n.abas[1].favIconUrl, /^data:/);
+  assert.deepEqual(c.n.descartadas, [2, 3]);
+});
+
+test('aba que acabou não dormindo volta ao ícone normal', async () => {
+  const c = await comVideo(true);
+  c.n.aoAnotar = () => c.n.ativar(2);
+  await avancar(c, 2 * MIN);
+  assert.equal(c.n.abas[1].favIconUrl, 'normal');
+  const d = await comVideo(true);
+  d.n.falhar.add(2);
+  await avancar(d, 2 * MIN);
+  assert.equal(d.n.abas[1].favIconUrl, 'normal');
+});
+
+test('ícone que não troca a tempo não impede a aba de dormir', async (t) => {
+  const c = await comVideo(true);
+  c.n.iconePreso = true;
+  assert.ok(await cronometrar(t, () => avancar(c, 2 * MIN)) <= 11 * SEG);
+  assert.deepEqual(c.n.descartadas, [2, 3]);
+});
+
+test('página ainda carregando: anota o ponto e dorme sem esperar o ícone', async (t) => {
+  const c = await comVideo(true);
+  c.n.abas[1].status = 'loading';
+  c.n.iconePreso = true;
+  assert.ok(await cronometrar(t, () => c.s.dormirOutras()) <= SEG);
+  assert.deepEqual(c.n.anotadas, [2]);
+  assert.deepEqual(c.n.descartadas, [2, 3]);
+});
+
+test('dormirOutras também escurece', async () => {
+  const c = await comVideo(true);
+  assert.equal(await c.s.dormirOutras(), 2);
+  assert.deepEqual(c.n.escurecidas, [2]);
+});
+
+// Abas 1 a 5 na ordem, com a 2 em uso.
+const comProxima = (config = {}) => preparar((n) => {
+  n.local.config = { manterProxima: true, ...config };
+  for (let i = 1; i <= 5; i++) n.aba(i, { active: i === 2 });
+});
+const irPara = async (c, id) => { c.n.ativar(id); await c.s.processar({ ativadas: [id] }); };
+
+test('próxima aba fica acordada; as outras dormem', async () => {
+  const c = await comProxima();
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [1, 4, 5]);
+  assert.equal(await c.s.dormirOutras(), 0);
+});
+
+test('desligada, que é o padrão, a próxima dorme como as outras e nada é recarregado', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const c = await comProxima({ manterProxima: undefined });
+  await avancar(c, 2 * MIN);
+  t.mock.timers.tick(10 * SEG);
+  assert.deepEqual(c.n.descartadas, [1, 3, 4, 5]);
+  assert.deepEqual(c.n.recarregadas, []);
+});
+
+test('ao trocar de aba, a nova próxima acorda depois de uma pausa e a antiga volta a dormir no prazo', async (t) => {
+  const c = await comProxima();
+  await avancar(c, 2 * MIN);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await irPara(c, 3);
+  assert.deepEqual(c.n.recarregadas, []);
+  t.mock.timers.tick(1500);
+  await c.s.processar();
+  assert.deepEqual(c.n.recarregadas, [4]);
+  await irPara(c, 1);
+  t.mock.timers.tick(1500);
+  await c.s.processar();
+  assert.equal(c.n.abas[1].discarded, false, 'a aba 2 é a próxima da 1');
+  await avancar(c, 5 * MIN);
+  assert.equal(c.n.abas[3].discarded, true);
+});
+
+test('passar rápido por várias abas acorda só a próxima da última', async (t) => {
+  const c = await preparar((n) => {
+    n.local.config = { manterProxima: true };
+    for (let i = 1; i <= 8; i++) n.aba(i, { active: i === 1, discarded: i > 1 });
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const id of [2, 3, 4, 5]) { await irPara(c, id); t.mock.timers.tick(300); }
+  t.mock.timers.tick(1500);
+  await c.s.processar();
+  assert.deepEqual(c.n.recarregadas, [6]);
+});
+
+test('extensão desligada não acorda ninguém', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const c = await preparar((n) => { n.local.config = { manterProxima: true, ligada: false }; n.aba(1, { active: true }); n.aba(2, { discarded: true }); });
+  t.mock.timers.tick(5 * SEG);
+  await c.s.processar();
+  assert.deepEqual(c.n.recarregadas, []);
+});
+
+test('o ícone da barra avisa quando a extensão está desligada', async () => {
+  const c = await preparar((n) => { n.local.config = { ligada: false }; n.aba(1, { active: true }); });
+  assert.equal(c.n.selo, 'OFF');
+  c.n.local.config = { ligada: true };
+  await c.s.processar();
+  assert.equal(c.n.selo, '');
+});

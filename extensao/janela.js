@@ -5,6 +5,7 @@ import { PERMISSAO } from './youtube.js';
 
 const $ = (id) => document.getElementById(id);
 const ler = async () => normalizar((await chrome.storage.local.get('config')).config);
+const CHAVES = ['pouparFixadas', 'manterProxima'];
 let config = await ler();
 let host = null;
 
@@ -22,7 +23,7 @@ function desenhar() {
   $('ligada').checked = config.ligada;
   $('estado').textContent = config.ligada ? 'ligada' : 'desligada';
   $('dormirOutras').disabled = !config.ligada;
-  $('pouparFixadas').checked = config.pouparFixadas;
+  for (const campo of CHAVES) $(campo).checked = config[campo];
   for (const campo of Object.keys(LIMITES)) $(campo).value = config[campo];
 
   $('site').textContent = host ?? 'Esta página não dorme';
@@ -30,14 +31,19 @@ function desenhar() {
   $('alternarSite').textContent = host && excluido(host, config.excluidos) ? 'Voltar a dormir neste site' : 'Nunca dormir neste site';
 
   $('total').textContent = config.excluidos.length;
-  $('lista').replaceChildren(...config.excluidos.map((dominio) => {
+  $('lista').replaceChildren(...config.excluidos.map((dominio, posicao) => {
     const nome = document.createElement('span');
     nome.textContent = dominio;
     const remover = document.createElement('button');
     remover.type = 'button';
     remover.textContent = 'Remover';
     remover.setAttribute('aria-label', `Remover ${dominio}`);
-    remover.addEventListener('click', () => mudar({ excluidos: config.excluidos.filter((d) => d !== dominio) }));
+    remover.addEventListener('click', async () => {
+      await mudar({ excluidos: config.excluidos.filter((d) => d !== dominio) });
+      // Quem usa o teclado continua no item seguinte, e não no começo da janela.
+      const botoes = [...$('lista').querySelectorAll('button')];
+      (botoes[posicao] ?? botoes.at(-1) ?? document.querySelector('summary')).focus();
+    });
     const item = document.createElement('li');
     item.append(nome, remover);
     return item;
@@ -51,7 +57,7 @@ async function contar() {
 }
 
 $('ligada').addEventListener('change', (e) => mudar({ ligada: e.target.checked }));
-$('pouparFixadas').addEventListener('change', (e) => mudar({ pouparFixadas: e.target.checked }));
+for (const campo of CHAVES) $(campo).addEventListener('change', (e) => mudar({ [campo]: e.target.checked }));
 // A chave é a própria permissão: a janela pode fechar durante o pedido e nada se perde.
 const mostrarRetomar = async () => { $('retomarVideos').checked = await chrome.permissions.contains(PERMISSAO); };
 $('retomarVideos').addEventListener('change', async (e) => {

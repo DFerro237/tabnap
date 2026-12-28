@@ -22,6 +22,22 @@ export function visiveis(abas) {
   return ids;
 }
 
+// A aba que o navegador costuma abrir quando a atual é fechada: a da direita ou, na última, a da esquerda.
+export function proximas(abas) {
+  const idsVisiveis = visiveis(abas);
+  const ids = new Set();
+  for (const janela of new Set(abas.map((a) => a.windowId))) {
+    const daJanela = abas.filter((a) => a.windowId === janela).sort((a, b) => a.index - b.index);
+    const ultimaVisivel = daJanela.findLastIndex((a) => idsVisiveis.has(a.id));
+    if (ultimaVisivel === -1) continue;
+    const proxima = daJanela[ultimaVisivel + 1] ?? daJanela.findLast((a) => !idsVisiveis.has(a.id));
+    if (proxima) ids.add(proxima.id);
+  }
+  return ids;
+}
+
+export const poupadas = (abas, config) => new Set([...visiveis(abas), ...(config.manterProxima ? proximas(abas) : [])]);
+
 // O descarte pedido por uma extensão não confere nada disso no navegador.
 export function protecao(aba, config, idsVisiveis) {
   if (aba.active || idsVisiveis.has(aba.id)) return 'visivel';

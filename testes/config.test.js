@@ -4,7 +4,7 @@ import { PADRAO, LIMITES, normalizar, validarTempo, hostDe } from '../extensao/c
 
 test('valores iniciais', () => {
   assert.deepEqual(PADRAO, {
-    ligada: true, naoVistaSeg: 10, vistaMin: 2, pouparFixadas: true,
+    ligada: true, naoVistaSeg: 10, vistaMin: 2, pouparFixadas: true, manterProxima: false,
     excluidos: ['meet.google.com', 'teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft',
       'zoom.us', 'web.whatsapp.com', 'claude.ai', 'chatgpt.com'],
   });

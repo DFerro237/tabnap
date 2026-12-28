@@ -5,6 +5,7 @@ export const PADRAO = {
   naoVistaSeg: 10,
   vistaMin: 2,
   pouparFixadas: true,
+  manterProxima: false,
   excluidos: [
     'meet.google.com', 'teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft',
     'zoom.us', 'web.whatsapp.com', 'claude.ai', 'chatgpt.com',
@@ -24,6 +25,7 @@ export function normalizar(bruto) {
     naoVistaSeg: tempo('naoVistaSeg'),
     vistaMin: tempo('vistaMin'),
     pouparFixadas: booleano('pouparFixadas'),
+    manterProxima: booleano('manterProxima'),
     excluidos: [...new Set(lista.filter((s) => typeof s === 'string').map((s) => s.trim().toLowerCase()).filter(Boolean))],
   };
 }

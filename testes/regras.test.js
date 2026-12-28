@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizar } from '../extensao/config.js';
-import { excluido, visiveis, protecao, sincronizar, avaliar } from '../extensao/regras.js';
+import { excluido, visiveis, protecao, sincronizar, avaliar, proximas } from '../extensao/regras.js';
 
 const CONFIG = normalizar({});
 const aba = (id, extra = {}) => ({
@@ -133,4 +133,20 @@ test('sincronizar não altera o que recebeu', () => {
   const copia = structuredClone(antes);
   sincronizar([aba(1, { active: true })], antes, { agora: 5 });
   assert.deepEqual(antes, copia);
+});
+
+test('próxima aba: a da direita; na última, a da esquerda', () => {
+  const a = (id, index, extra = {}) => ({ id, index, windowId: 1, active: false, ...extra });
+  const ids = (abas) => [...proximas(abas)].sort();
+  assert.deepEqual(ids([a(1, 0), a(2, 1, { active: true }), a(3, 2), a(4, 3)]), [3]);
+  assert.deepEqual(ids([a(1, 0), a(2, 1), a(3, 2, { active: true })]), [2]);
+  assert.deepEqual(ids([a(1, 0, { active: true })]), []);
+  // uma por janela
+  assert.deepEqual(ids([a(1, 0, { active: true }), a(2, 1), a(3, 0, { windowId: 2, active: true }), a(4, 1, { windowId: 2 })]), [2, 4]);
+  // tela dividida conta como uma só, em qualquer das metades
+  const d = { splitViewId: 7 };
+  assert.deepEqual(ids([a(1, 0), a(2, 1, { active: true, ...d }), a(3, 2, d), a(4, 3)]), [4]);
+  assert.deepEqual(ids([a(1, 0), a(2, 1, d), a(3, 2, { active: true, ...d })]), [1]);
+  // a ordem vem da posição, não da lista recebida
+  assert.deepEqual(ids([a(4, 3), a(3, 2), a(1, 0), a(2, 1, { active: true })]), [3]);
 });

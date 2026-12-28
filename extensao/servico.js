@@ -1,15 +1,18 @@
 import { normalizar } from './config.js';
-import { avaliar, protecao, sincronizar, visiveis } from './regras.js';
-import { guardarPontos } from './youtube.js';
+import { avaliar, poupadas, protecao, proximas, sincronizar } from './regras.js';
+import { desfazerPreparo, prepararAbas } from './youtube.js';
 
 const ALARME = 'tabnap';
 const NOVA_TENTATIVA = 60_000;
+const PAUSA_PROXIMA = 1500; // quem passa rápido por várias abas não acorda uma a cada passo
 const MUDANCAS = ['status', 'audible', 'pinned', 'url', 'discarded', 'autoDiscardable', 'splitViewId'];
 
 export function criarServico(api, agora = Date.now) {
   let fila = Promise.resolve();
   let agendada = null; // execução ainda não iniciada, que absorve os eventos seguintes
   let sobras = null; // pedido de uma execução que falhou, para não perder visitas nem trocas
+
+  let esperaProxima;
 
   const naFila = (tarefa) => {
     const resultado = fila.then(tarefa);
@@ -25,7 +28,7 @@ export function criarServico(api, agora = Date.now) {
       const config = await lerConfig();
       const abas = await api.tabs.query({});
       const aba = abas.find((a) => a.id === id);
-      if (!config.ligada || !aba || aba.discarded || protecao(aba, config, visiveis(abas))) return 'mudou';
+      if (!config.ligada || !aba || aba.discarded || protecao(aba, config, poupadas(abas, config))) return 'mudou';
       if (agendada?.pedido.ativadas.includes(id)) return 'mudou';
       return (await api.tabs.discard(id)) ? 'dormiu' : 'falhou';
     } catch {
@@ -33,8 +36,20 @@ export function criarServico(api, agora = Date.now) {
     }
   }
 
+  const proximasDormindo = (abas, config) => {
+    if (!config.ligada || !config.manterProxima) return [];
+    const ids = proximas(abas);
+    return abas.filter((a) => ids.has(a.id) && a.discarded);
+  };
+
+  async function acordarProximas() {
+    const alvos = proximasDormindo(await api.tabs.query({}), await lerConfig());
+    await Promise.allSettled(alvos.map((a) => api.tabs.reload(a.id)));
+  }
+
   async function executar({ ativadas, iniciando, trocas }) {
     const config = await lerConfig();
+    await api.action.setBadgeText({ text: config.ligada ? '' : 'OFF' });
     const sessao = await api.storage.session.get(['registros', 'iniciado']);
     const anteriores = sessao.registros ?? {};
     for (const [novo, antigo] of trocas) {
@@ -47,24 +62,30 @@ export function criarServico(api, agora = Date.now) {
     const registros = sincronizar(abas, anteriores, { agora: instante, ativadas, iniciando: iniciando || !sessao.iniciado });
     await api.storage.session.set({ registros, iniciado: true });
 
-    const idsVisiveis = visiveis(abas);
+    const idsPoupados = poupadas(abas, config);
     let proximo = Infinity;
     let falhou = false;
     const prontas = [];
     for (const aba of config.ligada ? abas : []) {
-      const decisao = avaliar(aba, registros[aba.id], config, idsVisiveis, instante);
+      const decisao = avaliar(aba, registros[aba.id], config, idsPoupados, instante);
       if (decisao.acao === 'esperar') proximo = Math.min(proximo, decisao.ate);
       if (decisao.acao === 'dormir') prontas.push(aba);
     }
-    await guardarPontos(api, prontas);
+    const acordadas = [];
+    await prepararAbas(api, prontas);
     for (const aba of prontas) {
-      if ((await descartar(aba.id)) === 'falhou') {
+      const resultado = await descartar(aba.id);
+      if (resultado !== 'dormiu') acordadas.push(aba);
+      if (resultado === 'falhou') {
         registros[aba.id].tentarApos = instante + NOVA_TENTATIVA;
         proximo = Math.min(proximo, instante + NOVA_TENTATIVA);
         falhou = true;
       }
     }
+    await desfazerPreparo(api, acordadas);
     if (falhou) await api.storage.session.set({ registros });
+    clearTimeout(esperaProxima);
+    if (proximasDormindo(abas, config).length) esperaProxima = setTimeout(() => naFila(acordarProximas), PAUSA_PROXIMA);
     if (proximo === Infinity) await api.alarms.clear(ALARME);
     else await api.alarms.create(ALARME, { when: proximo });
   }
@@ -100,16 +121,17 @@ export function criarServico(api, agora = Date.now) {
   const dormirOutras = () => naFila(async () => {
     const config = await lerConfig();
     const abas = await api.tabs.query({});
-    const idsVisiveis = visiveis(abas);
+    const idsPoupados = poupadas(abas, config);
     const prontas = config.ligada
-      ? abas.filter((aba) => !aba.discarded && aba.status !== 'unloaded' && !protecao(aba, config, idsVisiveis))
+      ? abas.filter((aba) => !aba.discarded && aba.status !== 'unloaded' && !protecao(aba, config, idsPoupados))
       : [];
-    await guardarPontos(api, prontas);
-    let dormiram = 0;
+    await prepararAbas(api, prontas);
+    const acordadas = [];
     for (const aba of prontas) {
-      if ((await descartar(aba.id)) === 'dormiu') dormiram++;
+      if ((await descartar(aba.id)) !== 'dormiu') acordadas.push(aba);
     }
-    return dormiram;
+    await desfazerPreparo(api, acordadas);
+    return prontas.length - acordadas.length;
   });
 
   function ligar() {
@@ -117,6 +139,7 @@ export function criarServico(api, agora = Date.now) {
     api.tabs.onCreated.addListener(() => reagir());
     api.tabs.onRemoved.addListener(() => reagir());
     api.tabs.onAttached.addListener(() => reagir());
+    api.tabs.onMoved.addListener(() => reagir());
     api.tabs.onActivated.addListener(({ tabId }) => reagir({ ativadas: [tabId] }));
     api.tabs.onReplaced.addListener((novo, antigo) => reagir({ trocas: [[novo, antigo]] }));
     api.tabs.onUpdated.addListener((_id, mudanca) => {
