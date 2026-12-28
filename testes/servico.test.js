@@ -1,0 +1,196 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { criarServico } from '../extensao/servico.js';
+import { navegadorFalso } from './navegador-falso.js';
+
+const SEG = 1000;
+const MIN = 60 * SEG;
+
+async function preparar(montar) {
+  const n = navegadorFalso();
+  montar?.(n);
+  const s = criarServico(n.api, () => n.agora);
+  s.ligar();
+  await s.processar();
+  return { n, s };
+}
+const avancar = async ({ n, s }, ate) => { n.agora = ate; await s.processar(); };
+
+test('10 abas abertas em 2º plano dormem em 10 s e a ativa fica', async () => {
+  const c = await preparar((n) => n.aba(1, { active: true }));
+  for (let i = 2; i <= 11; i++) c.n.aba(i);
+  await c.s.processar();
+  await avancar(c, 10 * SEG - 1);
+  assert.deepEqual(c.n.descartadas, []);
+  await avancar(c, 10 * SEG);
+  assert.deepEqual(c.n.descartadas, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.equal(c.n.abas[0].discarded, false);
+});
+
+test('um alarme só, no vencimento mais próximo; nenhum sem pendência', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  assert.deepEqual(c.n.alarme, { nome: 'tabnap', when: 2 * MIN });
+  c.n.aba(3);
+  await avancar(c, 5 * SEG);
+  assert.equal(c.n.alarme.when, 15 * SEG);
+  await avancar(c, 15 * SEG);
+  assert.equal(c.n.alarme.when, 2 * MIN);
+  await avancar(c, 2 * MIN);
+  assert.equal(c.n.alarme, null);
+});
+
+test('o alarme, ao tocar, põe a aba para dormir', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  c.n.agora = 2 * MIN;
+  await Promise.all(c.n.api.alarms.onAlarm.disparar({ name: 'tabnap' }));
+  await c.s.processar();
+  assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('Ctrl+Tab rápido: aba por onde passou ganha 2 min', async () => {
+  const c = await preparar((n) => n.aba(1, { active: true }));
+  c.n.aba(2); c.n.aba(3);
+  await c.s.processar();
+  c.n.agora = 5 * SEG;
+  c.n.ativar(3);
+  c.n.api.tabs.onActivated.disparar({ tabId: 2, windowId: 1 });
+  c.n.api.tabs.onActivated.disparar({ tabId: 3, windowId: 1 });
+  await c.s.processar();
+  await avancar(c, 60 * SEG);
+  assert.deepEqual(c.n.descartadas, []);
+  await avancar(c, 5 * SEG + 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [1, 2]);
+});
+
+test('aba ativada entre a decisão e o descarte não dorme', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  c.n.aoBuscar = (id) => c.n.ativar(id);
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, []);
+});
+
+test('som que começou entre a decisão e o descarte protege a aba', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  c.n.aoBuscar = () => { c.n.abas[1].audible = true; };
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, []);
+});
+
+test('serviço recriado continua a contagem', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  c.n.agora = 1 * MIN;
+  const s = criarServico(c.n.reiniciarServico(), () => c.n.agora);
+  s.ligar();
+  await s.processar();
+  c.n.agora = 2 * MIN;
+  await s.processar();
+  assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('falha em uma aba não impede as outras e tenta de novo em 60 s', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); n.aba(3); n.aba(4); });
+  c.n.falhar.add(2); c.n.semEfeito.add(3);
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [4]);
+  assert.equal(c.n.alarme.when, 3 * MIN);
+  c.n.falhar.clear(); c.n.semEfeito.clear();
+  await avancar(c, 3 * MIN);
+  assert.deepEqual(c.n.descartadas, [4, 2, 3]);
+});
+
+test('aba fechada no meio do caminho não atrapalha', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); n.aba(3); });
+  c.n.aoBuscar = (id) => { if (id === 2) c.n.abas.splice(1, 1); };
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [3]);
+});
+
+test('troca de identificador preserva o registro', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  c.n.agora = 1 * MIN;
+  c.n.abas[1].id = 20;
+  c.n.api.tabs.onReplaced.disparar(20, 2);
+  await c.s.processar();
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [20]);
+});
+
+test('desligada não desativa nem agenda; ao ligar, volta', async () => {
+  const c = await preparar((n) => { n.local.config = { ligada: false }; n.aba(1, { active: true }); n.aba(2); });
+  await avancar(c, 10 * MIN);
+  assert.deepEqual(c.n.descartadas, []);
+  assert.equal(c.n.alarme, null);
+  await c.n.api.storage.local.set({ config: { ligada: true } });
+  await c.s.processar();
+  assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('remover exclusão faz a aba voltar a contar', async () => {
+  const c = await preparar((n) => { n.local.config = { excluidos: ['site2.com'] }; n.aba(1, { active: true }); n.aba(2); });
+  await avancar(c, 10 * MIN);
+  assert.deepEqual(c.n.descartadas, []);
+  assert.equal(c.n.alarme, null);
+  await c.n.api.storage.local.set({ config: { excluidos: [] } });
+  await c.s.processar();
+  assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('abas restauradas ao abrir o navegador não contam como nunca vistas', async () => {
+  const c = await preparar((n) => n.aba(1, { active: true }));
+  c.n.aba(2);
+  await c.s.processar();
+  c.n.agora = 3 * SEG;
+  c.n.api.runtime.onStartup.disparar();
+  await c.s.processar();
+  await avancar(c, 60 * SEG);
+  assert.deepEqual(c.n.descartadas, []);
+  await avancar(c, 3 * SEG + 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('dormirOutras ignora o tempo, respeita proteção e devolve a quantidade', async () => {
+  const c = await preparar((n) => {
+    n.aba(1, { active: true }); n.aba(2); n.aba(3, { audible: true }); n.aba(4, { pinned: true });
+    n.aba(5, { url: 'https://zoom.us/j/1' }); n.aba(6, { windowId: 2 }); n.aba(7, { discarded: true });
+  });
+  assert.equal(await c.s.dormirOutras(), 2);
+  assert.deepEqual(c.n.descartadas, [2, 6]);
+});
+
+test('mensagem da janela dispara dormirOutras; outras são ignoradas', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  const resposta = await new Promise((ok) => {
+    assert.deepEqual(c.n.api.runtime.onMessage.disparar({ tipo: 'dormirOutras' }, {}, ok), [true]);
+  });
+  assert.deepEqual(resposta, { dormiram: 1 });
+  assert.notEqual(c.n.api.runtime.onMessage.disparar({ tipo: 'x' }, {}, () => {})[0], true);
+});
+
+test('onUpdated só acorda o serviço para mudanças que importam', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  const antes = c.n.alarmesCriados;
+  c.n.api.tabs.onUpdated.disparar(2, { title: 'novo' }, {});
+  c.n.api.tabs.onUpdated.disparar(2, { favIconUrl: 'x' }, {});
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(c.n.alarmesCriados, antes);
+  c.n.api.tabs.onUpdated.disparar(2, { audible: true }, {});
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(c.n.alarmesCriados, antes + 1);
+});
+
+test('um erro não trava a fila', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  const original = c.n.api.tabs.query;
+  c.n.api.tabs.query = async () => { throw new Error('x'); };
+  await assert.rejects(c.s.processar());
+  c.n.api.tabs.query = original;
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('nada gravado contém endereço ou título', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  await avancar(c, 2 * MIN);
+  const gravado = JSON.stringify([c.n.local, c.n.sessao]);
+  assert.doesNotMatch(gravado, /site\d|segredo|Título/);
+});
