@@ -6,6 +6,7 @@
   "license": "MIT",
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test \"testes/*.test.js\""
+    "test": "node --test \"testes/*.test.js\"",
+    "test:navegador": "node testes/navegador.mjs"
   }
 }
