@@ -14,6 +14,8 @@ async function preparar(montar) {
   await s.processar();
   return { n, s };
 }
+// Muda algo depois que o serviço decidiu e antes do primeiro descarte: a 1ª consulta decide, a 2ª confere.
+const antesDoDescarte = (n, mudanca) => { n.consultas = 0; n.aoConsultar = (vez) => { if (vez === 2) mudanca(); }; };
 const avancar = async ({ n, s }, ate) => { n.agora = ate; await s.processar(); };
 
 test('10 abas abertas em 2º plano dormem em 10 s e a ativa fica', async () => {
@@ -64,14 +66,14 @@ test('Ctrl+Tab rápido: aba por onde passou ganha 2 min', async () => {
 
 test('aba ativada entre a decisão e o descarte não dorme', async () => {
   const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
-  c.n.aoBuscar = (id) => c.n.ativar(id);
+  antesDoDescarte(c.n, () => c.n.ativar(2));
   await avancar(c, 2 * MIN);
   assert.deepEqual(c.n.descartadas, []);
 });
 
 test('som que começou entre a decisão e o descarte protege a aba', async () => {
   const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
-  c.n.aoBuscar = () => { c.n.abas[1].audible = true; };
+  antesDoDescarte(c.n, () => { c.n.abas[1].audible = true; });
   await avancar(c, 2 * MIN);
   assert.deepEqual(c.n.descartadas, []);
 });
@@ -100,7 +102,7 @@ test('falha em uma aba não impede as outras e tenta de novo em 60 s', async () 
 
 test('aba fechada no meio do caminho não atrapalha', async () => {
   const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); n.aba(3); });
-  c.n.aoBuscar = (id) => { if (id === 2) c.n.abas.splice(1, 1); };
+  antesDoDescarte(c.n, () => c.n.abas.splice(1, 1));
   await avancar(c, 2 * MIN);
   assert.deepEqual(c.n.descartadas, [3]);
 });
@@ -182,10 +184,58 @@ test('um erro não trava a fila', async () => {
   const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
   const original = c.n.api.tabs.query;
   c.n.api.tabs.query = async () => { throw new Error('x'); };
+  c.n.alarme = null;
   await assert.rejects(c.s.processar());
+  assert.deepEqual(c.n.alarme, { nome: 'tabnap', when: 60 * SEG }, 'tenta de novo sozinho');
   c.n.api.tabs.query = original;
   await avancar(c, 2 * MIN);
   assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('metade da tela dividida que acabou de aparecer não dorme', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2, { splitViewId: 5 }); n.aba(3, { splitViewId: 5 }); });
+  antesDoDescarte(c.n, () => c.n.ativar(3));
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, []);
+});
+
+test('desligar ou excluir o site no meio da execução vale na hora', async () => {
+  for (const config of [{ ligada: false }, { excluidos: ['site2.com', 'site3.com'] }]) {
+    const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); n.aba(3); });
+    // A execução lê a configuração antes da 1ª consulta; a mudança chega logo depois.
+    c.n.consultas = 0;
+    c.n.aoConsultar = (vez) => { if (vez === 1) c.n.local.config = config; };
+    await avancar(c, 2 * MIN);
+    assert.deepEqual(c.n.descartadas, [], JSON.stringify(config));
+  }
+});
+
+test('aba visitada e deixada no meio da execução ganha novo prazo', async () => {
+  const c = await preparar((n) => { n.aba(1, { active: true }); n.aba(2); });
+  antesDoDescarte(c.n, () => c.n.api.tabs.onActivated.disparar({ tabId: 2, windowId: 1 }));
+  await avancar(c, 2 * MIN);
+  await c.s.processar();
+  assert.deepEqual(c.n.descartadas, []);
+  await avancar(c, 4 * MIN);
+  assert.deepEqual(c.n.descartadas, [2]);
+});
+
+test('visita registrada em execução que falhou não se perde', async () => {
+  const c = await preparar((n) => n.aba(1, { active: true }));
+  c.n.aba(2);
+  await c.s.processar();
+  const original = c.n.api.tabs.query;
+  c.n.api.tabs.query = async () => { throw new Error('x'); };
+  await assert.rejects(c.s.processar({ ativadas: [2] }));
+  c.n.api.tabs.query = original;
+  await avancar(c, 20 * SEG);
+  assert.deepEqual(c.n.descartadas, []);
+});
+
+test('desligada, dormirOutras não desativa nada', async () => {
+  const c = await preparar((n) => { n.local.config = { ligada: false }; n.aba(1, { active: true }); n.aba(2); });
+  assert.equal(await c.s.dormirOutras(), 0);
+  assert.deepEqual(c.n.descartadas, []);
 });
 
 test('nada gravado contém endereço ou título', async () => {

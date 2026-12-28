@@ -172,6 +172,21 @@ try {
     return [c.value, document.getElementById('aviso').textContent, (await chrome.storage.local.get('config')).config.${campo}]`);
   conferir('valor fora do limite volta ao anterior', JSON.stringify(await digitar('naoVistaSeg', '4')) === JSON.stringify(['5', 'Use de 5 a 600 segundos', 5]));
   conferir('valor válido é salvo na hora', JSON.stringify(await digitar('vistaMin', '3')) === JSON.stringify(['3', '', 3]));
+
+  // Digita e fecha a janela sem sair do campo, como quem clica fora dela.
+  const { targetId: outra } = await cdp('Target.createTarget', { url: `chrome-extension://${id}/janela.html`, newWindow: true });
+  const s = await conectar(outra);
+  await espera(800);
+  // Sem isso, com a tela bloqueada a página conta como oculta e os temporizadores atrasam.
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }, s);
+  await executar(s, `const c = document.getElementById('vistaMin'); c.focus(); c.select()`);
+  await cdp('Input.insertText', { text: '45' }, s);
+  await espera(800);
+  await cdp('Target.closeTarget', { targetId: outra });
+  await espera(300);
+  conferir('valor digitado é salvo mesmo fechando a janela', (await js(`return (await chrome.storage.local.get('config')).config.vistaMin`)) === 45);
+  conferir('desligada, o botão de dormir agora fica desativado', await js(`document.getElementById('ligada').click(); await new Promise((r) => setTimeout(r, 300)); return document.getElementById('dormirOutras').disabled`));
+  console.log(`info  divisão de tela informada pelo navegador: ${await js(`return 'splitViewId' in (await chrome.tabs.query({}))[0]`)}`);
 } catch (erro) {
   conferir(`execução interrompida: ${erro.message}`, false);
 } finally {

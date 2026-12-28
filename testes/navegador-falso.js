@@ -21,24 +21,19 @@ const area = (dados, aoMudar) => ({
 });
 
 export function navegadorFalso() {
-  const n = { agora: 0, abas: [], descartadas: [], alarme: null, falhar: new Set(), semEfeito: new Set(), aoBuscar: null };
+  const n = { agora: 0, abas: [], descartadas: [], alarme: null, falhar: new Set(), semEfeito: new Set(), aoConsultar: null, consultas: 0 };
   const eventos = ['onCreated', 'onActivated', 'onUpdated', 'onRemoved', 'onReplaced', 'onAttached'];
   const armazenamentoMudou = evento();
 
   const montar = () => ({
     tabs: {
       ...Object.fromEntries(eventos.map((e) => [e, evento()])),
-      query: async () => structuredClone(n.abas),
-      get: async (id) => {
-        n.aoBuscar?.(id);
-        const a = n.abas.find((x) => x.id === id);
-        if (!a) throw new Error(`No tab with id: ${id}.`);
-        return structuredClone(a);
-      },
+      query: async () => { n.aoConsultar?.(++n.consultas); return structuredClone(n.abas); },
       discard: async (id) => {
         if (n.falhar.has(id)) throw new Error('falhou');
         if (n.semEfeito.has(id)) return undefined;
         const a = n.abas.find((x) => x.id === id);
+        if (!a) throw new Error(`No tab with id: ${id}.`);
         a.discarded = true;
         n.descartadas.push(id);
         return structuredClone(a);

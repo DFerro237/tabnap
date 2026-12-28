@@ -15,6 +15,6 @@ O TabNap não pede acesso ao conteúdo de nenhum site. Ele não consegue ler o q
 ## O que fica salvo
 
 - **No disco:** os tempos, as opções e a lista de sites que nunca dormem, inclusive os que você incluir.
-- **Só na memória, até fechar o navegador:** para cada aba, um número de identificação, se já foi vista e desde quando está em 2º plano. Endereços e títulos não são gravados.
+- **Só na memória, até fechar o navegador:** para cada aba, um número de identificação, se já foi vista, se está com som, se está dormindo e os horários usados na contagem. Endereços e títulos não são gravados.
 
 Remover a extensão apaga tudo.

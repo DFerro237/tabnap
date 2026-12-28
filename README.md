@@ -1,6 +1,6 @@
 # TabNap
 
-**English:** TabNap is a small Chromium extension (Brave, Chrome, Edge) that puts background tabs to sleep within seconds or a few minutes, instead of the hours built-in memory savers usually take. Tabs stay in the tab bar and reload by themselves when you come back. No site access, no network requests, no telemetry. The interface is in Brazilian Portuguese.
+**English:** TabNap is a small Chromium extension (Brave, Chrome, Edge) that puts background tabs to sleep within seconds or a few minutes, instead of the hours built-in memory savers usually take. Tabs stay in the tab bar and reload by themselves when you come back. It cannot read page content, makes no network requests and has no telemetry. The interface is in Brazilian Portuguese.
 
 ---
 
@@ -23,6 +23,8 @@ Em um teste com 10 vídeos do YouTube em 2º plano, em um perfil limpo do Brave 
 3. Ligue o **Modo do desenvolvedor**.
 4. Clique em **Carregar sem compactação** e escolha a pasta `extensao`.
 
+O navegador pode avisar que a extensão lê o histórico de navegação. É o texto padrão da permissão `tabs`, que mostra o endereço das abas abertas. O TabNap só usa isso para reconhecer os sites da sua lista, como explica o [PRIVACY.md](PRIVACY.md).
+
 ## Configuração
 
 Clique no ícone do TabNap. Toda mudança vale na hora.
@@ -35,11 +37,12 @@ Clique no ícone do TabNap. Toda mudança vale na hora.
 | Nunca dormir neste site | - | Inclui o site atual e os subdomínios na lista de exceções. |
 | Dormir as outras abas agora | - | Não espera o tempo, mas respeita as proteções. |
 
-Nunca dormem: a aba ativa de cada janela, as duas metades de uma tela dividida, abas com som, PDFs reconhecidos pelo endereço, páginas internas do navegador e os sites da lista. A lista já vem com Google Meet, Microsoft Teams, Zoom, WhatsApp Web, Claude e ChatGPT, e você pode remover qualquer um.
+Nunca dormem: a aba ativa de cada janela, as duas metades de uma tela dividida (quando o navegador informa a divisão às extensões), abas com som, PDFs reconhecidos pelo endereço, páginas internas do navegador e os sites da lista. A lista já vem com Google Meet, Microsoft Teams, Zoom, WhatsApp Web, Claude e ChatGPT, e você pode remover qualquer um.
 
 ## Limites conhecidos
 
 - **Texto não enviado pode se perder.** O TabNap não lê as páginas, então não sabe se você deixou um formulário pela metade. Inclua na lista os sites em que isso importa.
+- **Envios de arquivo e tarefas em andamento na página são interrompidos** se a aba dormir. Para sites em que você faz isso, use **Nunca dormir neste site**.
 - Câmera, microfone sem som na aba e picture-in-picture pausado também não são percebidos.
 - A aba acorda recarregando. Continuar um vídeo do ponto em que parou depende do próprio site.
 - Os tempos são aproximados: o navegador pode atrasar os avisos usados na contagem.

@@ -8,6 +8,7 @@ const MUDANCAS = ['status', 'audible', 'pinned', 'url', 'discarded', 'autoDiscar
 export function criarServico(api, agora = Date.now) {
   let fila = Promise.resolve();
   let agendada = null; // execução ainda não iniciada, que absorve os eventos seguintes
+  let sobras = null; // pedido de uma execução que falhou, para não perder visitas nem trocas
 
   const naFila = (tarefa) => {
     const resultado = fila.then(tarefa);
@@ -17,11 +18,14 @@ export function criarServico(api, agora = Date.now) {
 
   const lerConfig = async () => normalizar((await api.storage.local.get('config')).config);
 
-  // Confere tudo de novo com a aba no estado atual: o usuário pode ter acabado de chegar nela.
-  async function descartar(id, config, idsVisiveis) {
+  // Confere tudo de novo no estado atual: o usuário pode ter acabado de chegar na aba ou mudado a configuração.
+  async function descartar(id) {
     try {
-      const aba = await api.tabs.get(id);
-      if (aba.discarded || protecao(aba, config, idsVisiveis)) return 'mudou';
+      const config = await lerConfig();
+      const abas = await api.tabs.query({});
+      const aba = abas.find((a) => a.id === id);
+      if (!config.ligada || !aba || aba.discarded || protecao(aba, config, visiveis(abas))) return 'mudou';
+      if (agendada?.pedido.ativadas.includes(id)) return 'mudou';
       return (await api.tabs.discard(id)) ? 'dormiu' : 'falhou';
     } catch {
       return 'falhou';
@@ -49,7 +53,7 @@ export function criarServico(api, agora = Date.now) {
       const decisao = avaliar(aba, registros[aba.id], config, idsVisiveis, instante);
       if (decisao.acao === 'esperar') proximo = Math.min(proximo, decisao.ate);
       if (decisao.acao !== 'dormir') continue;
-      if ((await descartar(aba.id, config, idsVisiveis)) === 'falhou') {
+      if ((await descartar(aba.id)) === 'falhou') {
         registros[aba.id].tentarApos = instante + NOVA_TENTATIVA;
         proximo = Math.min(proximo, instante + NOVA_TENTATIVA);
         falhou = true;
@@ -64,9 +68,21 @@ export function criarServico(api, agora = Date.now) {
     if (!agendada) {
       const pedido = { ativadas: [], iniciando: false, trocas: [] };
       agendada = { pedido };
-      agendada.promessa = naFila(() => {
+      agendada.promessa = naFila(async () => {
         agendada = null;
-        return executar(pedido);
+        if (sobras) {
+          pedido.ativadas.unshift(...sobras.ativadas);
+          pedido.trocas.unshift(...sobras.trocas);
+          pedido.iniciando ||= sobras.iniciando;
+          sobras = null;
+        }
+        try {
+          await executar(pedido);
+        } catch (erro) {
+          sobras = pedido;
+          await api.alarms.create(ALARME, { when: agora() + NOVA_TENTATIVA });
+          throw erro;
+        }
       });
     }
     const { pedido, promessa } = agendada;
@@ -83,7 +99,7 @@ export function criarServico(api, agora = Date.now) {
     let dormiram = 0;
     for (const aba of abas) {
       if (aba.discarded || aba.status === 'unloaded' || protecao(aba, config, idsVisiveis)) continue;
-      if ((await descartar(aba.id, config, idsVisiveis)) === 'dormiu') dormiram++;
+      if ((await descartar(aba.id)) === 'dormiu') dormiram++;
     }
     return dormiram;
   });

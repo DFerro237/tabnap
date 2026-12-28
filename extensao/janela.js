@@ -7,15 +7,20 @@ const ler = async () => normalizar((await chrome.storage.local.get('config')).co
 let config = await ler();
 let host = null;
 
-async function mudar(parcial) {
+async function salvar(parcial) {
   config = { ...(await ler()), ...parcial };
   await chrome.storage.local.set({ config });
+}
+
+async function mudar(parcial) {
+  await salvar(parcial);
   desenhar();
 }
 
 function desenhar() {
   $('ligada').checked = config.ligada;
   $('estado').textContent = config.ligada ? 'ligada' : 'desligada';
+  $('dormirOutras').disabled = !config.ligada;
   $('pouparFixadas').checked = config.pouparFixadas;
   for (const campo of Object.keys(LIMITES)) $(campo).value = config[campo];
 
@@ -49,7 +54,16 @@ $('pouparFixadas').addEventListener('change', (e) => mudar({ pouparFixadas: e.ta
 for (const [campo, [min, max]] of Object.entries(LIMITES)) {
   $(campo).min = min;
   $(campo).max = max;
+  // Salva enquanto se digita, porque clicar fora fecha a janela antes de o campo avisar a mudança.
+  // A pausa evita que "120" passe por "1" no caminho.
+  let pausa;
+  $(campo).addEventListener('input', (e) => {
+    clearTimeout(pausa);
+    const valor = validarTempo(campo, e.target.value);
+    if (valor !== null) pausa = setTimeout(() => salvar({ [campo]: valor }), 400);
+  });
   $(campo).addEventListener('change', (e) => {
+    clearTimeout(pausa);
     const valor = validarTempo(campo, e.target.value);
     $('aviso').textContent = valor === null ? foraDoLimite(campo) : '';
     if (valor === null) desenhar();
@@ -66,7 +80,7 @@ $('dormirOutras').addEventListener('click', async () => {
     const { dormiram } = await chrome.runtime.sendMessage({ tipo: 'dormirOutras' });
     $('aviso').textContent = foramDormir(dormiram);
   } finally {
-    $('dormirOutras').disabled = false;
+    $('dormirOutras').disabled = !config.ligada;
   }
   contar();
 });
