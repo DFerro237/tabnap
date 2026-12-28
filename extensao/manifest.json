@@ -1,13 +1,19 @@
 {
   "manifest_version": 3,
   "name": "TabNap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Coloca abas em 2º plano para dormir e libera memória. Elas acordam quando você volta.",
   "minimum_chrome_version": "120",
   "permissions": [
     "tabs",
     "storage",
     "alarms"
+  ],
+  "optional_permissions": [
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://www.youtube.com/*"
   ],
   "background": {
     "service_worker": "fundo.js",

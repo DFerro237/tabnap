@@ -21,7 +21,7 @@ const area = (dados, aoMudar) => ({
 });
 
 export function navegadorFalso() {
-  const n = { agora: 0, abas: [], descartadas: [], alarme: null, falhar: new Set(), semEfeito: new Set(), aoConsultar: null, consultas: 0 };
+  const n = { agora: 0, abas: [], descartadas: [], alarme: null, falhar: new Set(), semEfeito: new Set(), aoConsultar: null, consultas: 0, permitido: false, anotadas: [], aoAnotar: null };
   const eventos = ['onCreated', 'onActivated', 'onUpdated', 'onRemoved', 'onReplaced', 'onAttached'];
   const armazenamentoMudou = evento();
 
@@ -48,6 +48,10 @@ export function navegadorFalso() {
       local: area(n.local, (m) => armazenamentoMudou.disparar(m, 'local')),
       session: area(n.sessao),
       onChanged: armazenamentoMudou,
+    },
+    permissions: { contains: async () => n.permitido },
+    scripting: {
+      executeScript: async ({ target }) => { n.anotadas.push(target.tabId); return n.aoAnotar?.(target.tabId); },
     },
     runtime: { onStartup: evento(), onInstalled: evento(), onMessage: evento() },
   });

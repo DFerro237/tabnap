@@ -1,5 +1,6 @@
 import { normalizar } from './config.js';
 import { avaliar, protecao, sincronizar, visiveis } from './regras.js';
+import { guardarPontos } from './youtube.js';
 
 const ALARME = 'tabnap';
 const NOVA_TENTATIVA = 60_000;
@@ -49,10 +50,14 @@ export function criarServico(api, agora = Date.now) {
     const idsVisiveis = visiveis(abas);
     let proximo = Infinity;
     let falhou = false;
+    const prontas = [];
     for (const aba of config.ligada ? abas : []) {
       const decisao = avaliar(aba, registros[aba.id], config, idsVisiveis, instante);
       if (decisao.acao === 'esperar') proximo = Math.min(proximo, decisao.ate);
-      if (decisao.acao !== 'dormir') continue;
+      if (decisao.acao === 'dormir') prontas.push(aba);
+    }
+    await guardarPontos(api, prontas);
+    for (const aba of prontas) {
       if ((await descartar(aba.id)) === 'falhou') {
         registros[aba.id].tentarApos = instante + NOVA_TENTATIVA;
         proximo = Math.min(proximo, instante + NOVA_TENTATIVA);
@@ -96,9 +101,12 @@ export function criarServico(api, agora = Date.now) {
     const config = await lerConfig();
     const abas = await api.tabs.query({});
     const idsVisiveis = visiveis(abas);
+    const prontas = config.ligada
+      ? abas.filter((aba) => !aba.discarded && aba.status !== 'unloaded' && !protecao(aba, config, idsVisiveis))
+      : [];
+    await guardarPontos(api, prontas);
     let dormiram = 0;
-    for (const aba of abas) {
-      if (aba.discarded || aba.status === 'unloaded' || protecao(aba, config, idsVisiveis)) continue;
+    for (const aba of prontas) {
       if ((await descartar(aba.id)) === 'dormiu') dormiram++;
     }
     return dormiram;

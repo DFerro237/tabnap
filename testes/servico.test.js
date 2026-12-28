@@ -244,3 +244,73 @@ test('nada gravado contém endereço ou título', async () => {
   const gravado = JSON.stringify([c.n.local, c.n.sessao]);
   assert.doesNotMatch(gravado, /site\d|segredo|Título/);
 });
+
+const VIDEO = 'https://www.youtube.com/watch?v=abc';
+const comVideo = (permitido) => preparar((n) => { n.permitido = permitido; n.aba(1, { active: true }); n.aba(2, { url: VIDEO }); n.aba(3); });
+
+test('com a permissão, anota o ponto do vídeo antes de dormir, e só nele', async () => {
+  const c = await comVideo(true);
+  c.n.aoAnotar = () => assert.deepEqual(c.n.descartadas, []);
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.anotadas, [2]);
+  assert.deepEqual(c.n.descartadas, [2, 3]);
+});
+
+test('sem a permissão, não toca na página e dorme igual', async () => {
+  const c = await comVideo(false);
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.anotadas, []);
+  assert.deepEqual(c.n.descartadas, [2, 3]);
+});
+
+test('aba protegida não tem a página tocada', async () => {
+  const c = await preparar((n) => { n.permitido = true; n.aba(1, { active: true, url: VIDEO }); n.aba(2, { url: VIDEO, audible: true }); });
+  await avancar(c, 2 * MIN);
+  assert.equal(await c.s.dormirOutras(), 0);
+  assert.deepEqual(c.n.anotadas, []);
+});
+
+// Avança o relógio falso até a promessa terminar e devolve quanto tempo passou.
+async function cronometrar(t, tarefa) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let fim = false;
+  const promessa = tarefa().finally(() => { fim = true; });
+  let passou = 0;
+  for (; !fim && passou < MIN; passou += 100) {
+    await new Promise((r) => setImmediate(r));
+    if (!fim) t.mock.timers.tick(100);
+  }
+  await promessa;
+  t.mock.timers.reset();
+  return passou;
+}
+
+test('página pesada, que leva 3 s para responder, ainda tem o ponto anotado', async (t) => {
+  const c = await comVideo(true);
+  let anotou = false;
+  c.n.aoAnotar = () => new Promise((r) => { setTimeout(() => { anotou = !c.n.descartadas.includes(2); r(); }, 3 * SEG); });
+  await cronometrar(t, () => avancar(c, 2 * MIN));
+  assert.equal(anotou, true);
+  assert.deepEqual(c.n.descartadas, [2, 3]);
+});
+
+test('falha ao anotar não impede a aba de dormir', async () => {
+  const c = await comVideo(true);
+  c.n.aoAnotar = () => { throw new Error('página de erro'); };
+  await avancar(c, 2 * MIN);
+  assert.deepEqual(c.n.descartadas, [2, 3]);
+});
+
+test('várias páginas travadas não somam espera e dormem', async (t) => {
+  const c = await preparar((n) => { n.permitido = true; n.aba(1, { active: true }); for (let i = 2; i <= 6; i++) n.aba(i, { url: VIDEO }); });
+  c.n.aoAnotar = () => new Promise(() => {});
+  assert.ok(await cronometrar(t, () => avancar(c, 2 * MIN)) <= 11 * SEG);
+  assert.deepEqual(c.n.descartadas, [2, 3, 4, 5, 6]);
+});
+
+test('pessoa que chega na aba enquanto o ponto é anotado não a vê dormir', async () => {
+  const c = await comVideo(true);
+  c.n.aoAnotar = () => c.n.ativar(2);
+  await avancar(c, 2 * MIN);
+  assert.ok(!c.n.descartadas.includes(2));
+});

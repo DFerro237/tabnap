@@ -1,6 +1,6 @@
 # TabNap
 
-**English:** TabNap is a small Chromium extension (Brave, Chrome, Edge) that puts background tabs to sleep within seconds or a few minutes, instead of the hours built-in memory savers usually take. Tabs stay in the tab bar and reload by themselves when you come back. It cannot read page content, makes no network requests and has no telemetry. The interface is in Brazilian Portuguese.
+**English:** TabNap is a small Chromium extension (Brave, Chrome, Edge) that puts background tabs to sleep within seconds or a few minutes, instead of the hours built-in memory savers usually take. Tabs stay in the tab bar and reload by themselves when you come back. It does not read page content, makes no network requests and has no telemetry. An optional setting, off by default, asks for access to youtube.com so that videos resume where you left off. The interface is in Brazilian Portuguese.
 
 ---
 
@@ -34,6 +34,7 @@ Clique no ícone do TabNap. Toda mudança vale na hora.
 | Aba nunca vista dorme em | 10 s | Aba aberta em 2º plano que você ainda não olhou. Conta depois que a página carrega. De 5 a 600 segundos. |
 | Aba já vista dorme em | 2 min | Aba que você usou e deixou. De 1 a 120 minutos. |
 | Não dormir abas fixadas | ligada | Protege as abas fixadas. |
+| Retomar vídeos do YouTube | desligada | Guarda o minuto do vídeo antes de a aba dormir. O navegador pede acesso ao youtube.com quando você liga, e o acesso é devolvido quando você desliga. |
 | Nunca dormir neste site | - | Inclui o site atual e os subdomínios na lista de exceções. |
 | Dormir as outras abas agora | - | Não espera o tempo, mas respeita as proteções. |
 
@@ -41,10 +42,11 @@ Nunca dormem: a aba ativa de cada janela, as duas metades de uma tela dividida (
 
 ## Limites conhecidos
 
-- **Texto não enviado pode se perder.** O TabNap não lê as páginas, então não sabe se você deixou um formulário pela metade. Inclua na lista os sites em que isso importa.
+- **Texto não enviado pode se perder.** O TabNap não lê formulários, então não sabe se você deixou um formulário pela metade. Inclua na lista os sites em que isso importa.
 - **Envios de arquivo e tarefas em andamento na página são interrompidos** se a aba dormir. Para sites em que você faz isso, use **Nunca dormir neste site**.
 - Câmera, microfone sem som na aba e picture-in-picture pausado também não são percebidos.
-- A aba acorda recarregando. Continuar um vídeo do ponto em que parou depende do próprio site.
+- A aba acorda recarregando. No YouTube, ligue **Retomar vídeos do YouTube** para continuar do ponto em que parou; sem isso, o vídeo costuma voltar ao começo. Em outros sites, depende do próprio site.
+- Ao recarregar, o YouTube pode exibir anúncio antes de retomar o vídeo. Transmissões ao vivo e Shorts não são retomados.
 - Os tempos são aproximados: o navegador pode atrasar os avisos usados na contagem.
 
 ## Privacidade
@@ -60,7 +62,7 @@ npm test
 NAVEGADOR="/caminho/do/navegador" npm run test:navegador
 ```
 
-O segundo comando abre um navegador real com perfil temporário e leva pouco mais de 1 minuto.
+O segundo comando abre um navegador real com perfil temporário e leva pouco mais de 1 minuto. Com `SEM_JANELA=1`, roda sem abrir janela.
 
 ## Licença
 

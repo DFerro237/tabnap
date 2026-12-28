@@ -2,13 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { PERMISSAO } from '../extensao/youtube.js';
 
 const pasta = fileURLToPath(new URL('../extensao/', import.meta.url));
 const m = JSON.parse(readFileSync(`${pasta}manifest.json`, 'utf8'));
 
-test('permissões exatas e nenhum acesso a site', () => {
+test('permissões exatas; acesso a site só no YouTube e só se a pessoa ligar', () => {
   assert.deepEqual([...m.permissions].sort(), ['alarms', 'storage', 'tabs']);
-  for (const k of ['host_permissions', 'optional_permissions', 'optional_host_permissions', 'content_scripts', 'externally_connectable', 'web_accessible_resources'])
+  assert.deepEqual(m.optional_permissions, ['scripting']);
+  assert.deepEqual(m.optional_host_permissions, ['https://www.youtube.com/*']);
+  assert.deepEqual(PERMISSAO, { permissions: m.optional_permissions, origins: m.optional_host_permissions });
+  for (const k of ['host_permissions', 'content_scripts', 'externally_connectable', 'web_accessible_resources'])
     assert.ok(!(k in m), k);
 });
 test('todo arquivo citado no manifesto existe', () => {

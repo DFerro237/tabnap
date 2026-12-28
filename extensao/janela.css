@@ -15,6 +15,7 @@ header, .linha, .chave { display: flex; align-items: center; justify-content: sp
 .ajustes { padding: 2px 12px; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; }
 .linha { min-height: 42px; }
 .linha + .linha { border-top: 1px solid var(--borda); }
+.linha small { display: block; color: var(--suave); font-size: 12px; }
 .tempo { display: flex; align-items: center; gap: 6px; width: 86px; color: var(--suave); }
 input[type="number"] { width: 52px; padding: 4px 6px; font: inherit; text-align: right; color: var(--texto); background: var(--fundo); border: 1px solid var(--borda); border-radius: 6px; }
 input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--destaque); cursor: pointer; }

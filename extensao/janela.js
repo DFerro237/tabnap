@@ -1,6 +1,7 @@
 import { LIMITES, hostDe, normalizar, validarTempo } from './config.js';
 import { excluido } from './regras.js';
 import { contagem, foramDormir, foraDoLimite, semSite } from './textos.js';
+import { PERMISSAO } from './youtube.js';
 
 const $ = (id) => document.getElementById(id);
 const ler = async () => normalizar((await chrome.storage.local.get('config')).config);
@@ -51,6 +52,15 @@ async function contar() {
 
 $('ligada').addEventListener('change', (e) => mudar({ ligada: e.target.checked }));
 $('pouparFixadas').addEventListener('change', (e) => mudar({ pouparFixadas: e.target.checked }));
+// A chave é a própria permissão: a janela pode fechar durante o pedido e nada se perde.
+const mostrarRetomar = async () => { $('retomarVideos').checked = await chrome.permissions.contains(PERMISSAO); };
+$('retomarVideos').addEventListener('change', async (e) => {
+  try {
+    await chrome.permissions[e.target.checked ? 'request' : 'remove'](PERMISSAO);
+  } finally {
+    mostrarRetomar();
+  }
+});
 for (const [campo, [min, max]] of Object.entries(LIMITES)) {
   $(campo).min = min;
   $(campo).max = max;
@@ -89,4 +99,5 @@ for (const evento of ['onCreated', 'onRemoved', 'onUpdated', 'onReplaced']) chro
 const [atual] = await chrome.tabs.query({ active: true, currentWindow: true });
 host = hostDe(atual?.url);
 desenhar();
+mostrarRetomar();
 contar();

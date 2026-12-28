@@ -1,6 +1,6 @@
 // Testa a extensão em um navegador Chromium real, com perfil temporário.
 // Uso: NAVEGADOR=<caminho do executável> npm run test:navegador
-// Opcional: CAPTURAS=<pasta> guarda imagens da janela da extensão.
+// Opcional: CAPTURAS=<pasta> guarda imagens da janela da extensão; SEM_JANELA=1 roda sem abrir janela.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -31,7 +31,8 @@ const pagina = (nome, host = '127.0.0.1') => `http://${host}:${porta}/${nome}`;
 const perfil = mkdtempSync(join(tmpdir(), 'tabnap-'));
 const navegador = spawn(executavel, [
   `--user-data-dir=${perfil}`, '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', '--no-first-run',
-  '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--window-size=1000,700', 'about:blank',
+  '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--window-size=1000,700',
+  ...(process.env.SEM_JANELA ? ['--headless=new'] : []), 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 
 // Protocolo de depuração por canal próprio: mensagens JSON separadas por byte nulo.
@@ -140,7 +141,7 @@ try {
   if (process.env.CAPTURAS) {
     for (const tema of ['light', 'dark']) {
       await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: tema }] }, controle);
-      await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 470, deviceScaleFactor: 2, mobile: false }, controle);
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 340, height: 530, deviceScaleFactor: 2, mobile: false }, controle);
       const { data } = await cdp('Page.captureScreenshot', { format: 'png' }, controle);
       writeFileSync(join(process.env.CAPTURAS, `janela-${tema}.png`), Buffer.from(data, 'base64'));
     }
@@ -186,6 +187,7 @@ try {
   await espera(300);
   conferir('valor digitado é salvo mesmo fechando a janela', (await js(`return (await chrome.storage.local.get('config')).config.vistaMin`)) === 45);
   conferir('desligada, o botão de dormir agora fica desativado', await js(`document.getElementById('ligada').click(); await new Promise((r) => setTimeout(r, 300)); return document.getElementById('dormirOutras').disabled`));
+  conferir('retomar vídeos vem desligada e sem acesso ao YouTube', await js(`return !document.getElementById('retomarVideos').checked && !(await chrome.permissions.getAll()).origins.length`));
   console.log(`info  divisão de tela informada pelo navegador: ${await js(`return 'splitViewId' in (await chrome.tabs.query({}))[0]`)}`);
 } catch (erro) {
   conferir(`execução interrompida: ${erro.message}`, false);
