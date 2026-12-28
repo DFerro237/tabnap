@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>TabNap</title>
+  <link rel="stylesheet" href="janela.css">
+  <script type="module" src="janela.js"></script>
+</head>
+<body>
+  <header>
+    <h1>TabNap</h1>
+    <label class="chave">
+      <span id="estado">ligada</span>
+      <input type="checkbox" role="switch" id="ligada" aria-label="TabNap ligada">
+    </label>
+  </header>
+
+  <p id="contagem" class="contagem" aria-live="polite"></p>
+
+  <section class="ajustes">
+    <div class="linha">
+      <label for="naoVistaSeg">Aba nunca vista dorme em</label>
+      <span class="tempo"><input type="number" id="naoVistaSeg" inputmode="numeric" step="1"> s</span>
+    </div>
+    <div class="linha">
+      <label for="vistaMin">Aba já vista dorme em</label>
+      <span class="tempo"><input type="number" id="vistaMin" inputmode="numeric" step="1"> min</span>
+    </div>
+    <label class="linha">
+      <span>Não dormir abas fixadas</span>
+      <input type="checkbox" id="pouparFixadas">
+    </label>
+  </section>
+
+  <section class="acoes">
+    <p id="site" class="site"></p>
+    <button type="button" id="alternarSite"></button>
+    <button type="button" id="dormirOutras" class="principal">Dormir as outras abas agora</button>
+    <p id="aviso" class="aviso" role="status"></p>
+  </section>
+
+  <details>
+    <summary>Sites que nunca dormem (<span id="total">0</span>)</summary>
+    <ul id="lista"></ul>
+  </details>
+</body>
+</html>

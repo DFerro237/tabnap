@@ -1,0 +1,78 @@
+import { LIMITES, hostDe, normalizar, validarTempo } from './config.js';
+import { excluido } from './regras.js';
+import { contagem, foramDormir, foraDoLimite, semSite } from './textos.js';
+
+const $ = (id) => document.getElementById(id);
+const ler = async () => normalizar((await chrome.storage.local.get('config')).config);
+let config = await ler();
+let host = null;
+
+async function mudar(parcial) {
+  config = { ...(await ler()), ...parcial };
+  await chrome.storage.local.set({ config });
+  desenhar();
+}
+
+function desenhar() {
+  $('ligada').checked = config.ligada;
+  $('estado').textContent = config.ligada ? 'ligada' : 'desligada';
+  $('pouparFixadas').checked = config.pouparFixadas;
+  for (const campo of Object.keys(LIMITES)) $(campo).value = config[campo];
+
+  $('site').textContent = host ?? 'Esta página não dorme';
+  $('alternarSite').disabled = !host;
+  $('alternarSite').textContent = host && excluido(host, config.excluidos) ? 'Voltar a dormir neste site' : 'Nunca dormir neste site';
+
+  $('total').textContent = config.excluidos.length;
+  $('lista').replaceChildren(...config.excluidos.map((dominio) => {
+    const nome = document.createElement('span');
+    nome.textContent = dominio;
+    const remover = document.createElement('button');
+    remover.type = 'button';
+    remover.textContent = 'Remover';
+    remover.setAttribute('aria-label', `Remover ${dominio}`);
+    remover.addEventListener('click', () => mudar({ excluidos: config.excluidos.filter((d) => d !== dominio) }));
+    const item = document.createElement('li');
+    item.append(nome, remover);
+    return item;
+  }));
+}
+
+async function contar() {
+  const abas = await chrome.tabs.query({});
+  const dormindo = abas.filter((a) => a.discarded || a.status === 'unloaded').length;
+  $('contagem').textContent = contagem(dormindo, abas.length - dormindo);
+}
+
+$('ligada').addEventListener('change', (e) => mudar({ ligada: e.target.checked }));
+$('pouparFixadas').addEventListener('change', (e) => mudar({ pouparFixadas: e.target.checked }));
+for (const [campo, [min, max]] of Object.entries(LIMITES)) {
+  $(campo).min = min;
+  $(campo).max = max;
+  $(campo).addEventListener('change', (e) => {
+    const valor = validarTempo(campo, e.target.value);
+    $('aviso').textContent = valor === null ? foraDoLimite(campo) : '';
+    if (valor === null) desenhar();
+    else mudar({ [campo]: valor });
+  });
+}
+$('alternarSite').addEventListener('click', () => {
+  const lista = config.excluidos;
+  mudar({ excluidos: excluido(host, lista) ? semSite(host, lista) : [...lista, host] });
+});
+$('dormirOutras').addEventListener('click', async () => {
+  $('dormirOutras').disabled = true;
+  try {
+    const { dormiram } = await chrome.runtime.sendMessage({ tipo: 'dormirOutras' });
+    $('aviso').textContent = foramDormir(dormiram);
+  } finally {
+    $('dormirOutras').disabled = false;
+  }
+  contar();
+});
+for (const evento of ['onCreated', 'onRemoved', 'onUpdated', 'onReplaced']) chrome.tabs[evento].addListener(contar);
+
+const [atual] = await chrome.tabs.query({ active: true, currentWindow: true });
+host = hostDe(atual?.url);
+desenhar();
+contar();

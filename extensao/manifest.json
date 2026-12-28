@@ -4,6 +4,27 @@
   "version": "1.0.0",
   "description": "Coloca abas em 2º plano para dormir e libera memória. Elas acordam quando você volta.",
   "minimum_chrome_version": "120",
-  "permissions": ["tabs", "storage", "alarms"],
-  "background": { "service_worker": "fundo.js", "type": "module" }
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "fundo.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icones/16.png",
+    "32": "icones/32.png",
+    "48": "icones/48.png",
+    "128": "icones/128.png"
+  },
+  "action": {
+    "default_title": "TabNap",
+    "default_popup": "janela.html",
+    "default_icon": {
+      "16": "icones/16.png",
+      "32": "icones/32.png"
+    }
+  }
 }
